@@ -25,7 +25,8 @@ container write to the mounted directory with your user and group IDs.
 
 Use [the voltage divider](input/divider.json) as a starting point. Each entry in
 the `components` array needs a unique string `name`, a `type`, and two distinct
-string `nodes` in terminal order. Use the string `"0"` for ground.
+string `nodes` in terminal order. Component and node names cannot have leading
+or trailing whitespace. Use the string `"0"` for ground.
 
 | Component type | Value field | Meaning |
 |---|---|---|
@@ -35,6 +36,13 @@ string `nodes` in terminal order. Use the string `"0"` for ground.
 Every node must have a path to ground through the circuit. Loops made entirely
 of ideal voltage sources have no unique DC solution. Invalid input and solver
 errors produce a diagnostic on standard error and a nonzero exit code.
+
+The solver checks ideal source voltages and Kirchhoff's current law before
+writing reports. The tolerance is the larger of a relative tolerance of
+`1e-9` and an absolute tolerance of `1e-12 V` for voltage or `1e-12 A` for current.
+The current check scales the relative tolerance by the largest branch current
+at each node. A circuit with widely differing resistances may exceed the
+precision of the solver.
 
 ## CSV reports
 
@@ -48,6 +56,10 @@ errors produce a diagnostic on standard error and a nonzero exit code.
 The sample produces `vin = 9 V`, `vout = 6 V`, and `3 mA` through each resistor.
 The source current is `-3 mA` with its terminals listed as `vin`, then ground.
 A successful run replaces the two report files in the chosen output directory.
+If replacing the component report fails, the simulator attempts to restore the
+previous node report, or removes the new node report if there was no previous one.
+Use separate output directories for overlapping runs. An interruption between
+the two replacements can leave reports from different runs.
 
 ## Run locally and test
 
@@ -59,3 +71,6 @@ python3 -m venv .venv
 .venv/bin/python -m circuit_sim input/divider.json --output-dir output
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+GitHub Actions also builds the Docker image, runs the test suite inside it,
+and runs the sample with bind-mounted input and output directories on pull requests.

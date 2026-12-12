@@ -1,0 +1,31 @@
+name: Verify the simulator
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the Docker image
+        run: docker build -t circuit-sim .
+      - name: Run unit tests in the image
+        run: |
+          docker run --rm --entrypoint python \
+            --mount "type=bind,source=$PWD/tests,target=/app/tests,readonly" \
+            --mount "type=bind,source=$PWD/input,target=/app/input,readonly" \
+            circuit-sim -m unittest discover -s tests -v
+      - name: Run the sample with bind mounts
+        run: |
+          output_dir="$(mktemp -d)"
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/input,target=/input,readonly" \
+            --mount "type=bind,source=$output_dir,target=/output" \
+            circuit-sim /input/divider.json --output-dir /output
+          test -s "$output_dir/node_voltages.csv"
+          test -s "$output_dir/component_currents.csv"

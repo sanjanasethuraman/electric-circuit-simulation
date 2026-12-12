@@ -49,6 +49,8 @@ def _parse_component(entry: object, index: int) -> Component:
     name = entry.get("name")
     if not isinstance(name, str) or not name.strip():
         raise CircuitError(f"Component {index} needs a nonempty name.")
+    if name != name.strip():
+        raise CircuitError(f"Component name {name!r} has surrounding whitespace.")
 
     kind = entry.get("type")
     if kind == "resistor":
@@ -66,6 +68,10 @@ def _parse_component(entry: object, index: int) -> Component:
         or nodes[0] == nodes[1]
     ):
         raise CircuitError(f"Component {name!r} needs two distinct node names.")
+    if any(node != node.strip() for node in nodes):
+        raise CircuitError(
+            f"Component {name!r} has a node name with surrounding whitespace."
+        )
 
     raw_value = entry.get(value_field)
     if type(raw_value) not in (int, float):
