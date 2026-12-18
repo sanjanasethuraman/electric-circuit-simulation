@@ -17,6 +17,12 @@ _ABSOLUTE_VOLTAGE_TOLERANCE = 1e-12  # volts
 
 @dataclass(frozen=True)
 class ComponentResult:
+    """Voltage drop in volts and current in amperes for one component.
+
+    The drop is the first node's voltage minus the second's. Positive
+    current flows from the first node to the second.
+    """
+
     component: Component
     voltage_drop: float
     current: float
@@ -24,6 +30,8 @@ class ComponentResult:
 
 @dataclass(frozen=True)
 class SimulationResult:
+    """Node voltages relative to ground and component readings in input order."""
+
     node_voltages: Mapping[str, float]
     components: tuple[ComponentResult, ...]
 
@@ -42,8 +50,10 @@ def solve_circuit(components: tuple[Component, ...]) -> SimulationResult:
 
     try:
         with np.errstate(over="raise", invalid="raise"):
-            matrix, rhs = _build_equations(components, node_indices, source_indices)
-            solution = np.linalg.solve(matrix, rhs)
+            coefficient_matrix, known_values = _build_equations(
+                components, node_indices, source_indices
+            )
+            solution = np.linalg.solve(coefficient_matrix, known_values)
     except np.linalg.LinAlgError as error:
         raise CircuitError(
             "The DC equations are singular or numerically unstable."
@@ -70,9 +80,15 @@ def _build_equations(
     node_indices: dict[str, int],
     source_indices: dict[str, int],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    size = len(node_indices) + len(source_indices)
-    matrix = np.zeros((size, size))
-    rhs = np.zeros(size)
+    """Build the coefficient matrix and known values for modified nodal analysis.
+
+    The first rows enforce zero net current at each non-ground node. The
+    remaining rows set the voltage across each source to its specified value.
+    The unknowns are the node voltages followed by the source currents.
+    """
+    equation_count = len(node_indices) + len(source_indices)
+    coefficient_matrix = np.zeros((equation_count, equation_count))
+    known_values = np.zeros(equation_count)
 
     for component in components:
         # The signs follow the first-to-second terminal direction.
@@ -85,16 +101,18 @@ def _build_equations(
             conductance = 1.0 / component.value
             for row, row_sign in terminals:
                 for column, column_sign in terminals:
-                    matrix[row, column] += row_sign * column_sign * conductance
+                    coefficient_matrix[row, column] += (
+                        row_sign * column_sign * conductance
+                    )
         else:
             # The extra unknown is the current through the ideal source.
             source_index = source_indices[component.name]
             for node_index, sign in terminals:
-                matrix[node_index, source_index] = sign
-                matrix[source_index, node_index] = sign
-            rhs[source_index] = component.value
+                coefficient_matrix[node_index, source_index] = sign
+                coefficient_matrix[source_index, node_index] = sign
+            known_values[source_index] = component.value
 
-    return matrix, rhs
+    return coefficient_matrix, known_values
 
 
 def _component_readings(
@@ -103,6 +121,11 @@ def _component_readings(
     source_indices: dict[str, int],
     solution: NDArray[np.float64],
 ) -> tuple[ComponentResult, ...]:
+    """Compute signed voltage drops and currents in terminal order.
+
+    Use Ohm's law for resistors and the solved currents for voltage sources.
+    Reject non-finite readings and source voltages outside the solver tolerance.
+    """
     readings = []
     for component in components:
         first_node, second_node = component.nodes
@@ -154,19 +177,23 @@ def _check_current_balance(
             )
 
 
+def _find_root(node: str, parents: dict[str, str]) -> str:
+    """Find the representative of a connected group, shortening the path to it."""
+    while parents[node] != node:
+        parents[node] = parents[parents[node]]
+        node = parents[node]
+    return node
+
+
 def _check_topology(nodes: set[str], components: tuple[Component, ...]) -> None:
     """Reject ideal voltage-source loops and nodes disconnected from ground."""
     parents = {node: node for node in nodes}
 
-    def find_root(node: str) -> str:
-        while parents[node] != node:
-            parents[node] = parents[parents[node]]
-            node = parents[node]
-        return node
-
     # Check source loops before joining nodes through any resistors.
     for component in sorted(components, key=lambda part: part.kind != "voltage_source"):
-        first_root, second_root = map(find_root, component.nodes)
+        first_node, second_node = component.nodes
+        first_root = _find_root(first_node, parents)
+        second_root = _find_root(second_node, parents)
         if first_root == second_root and component.kind == "voltage_source":
             raise CircuitError(
                 f"Source {component.name!r} closes a loop of ideal voltage sources. "
@@ -174,8 +201,10 @@ def _check_topology(nodes: set[str], components: tuple[Component, ...]) -> None:
             )
         parents[first_root] = second_root
 
-    ground_root = find_root(GROUND)
-    floating = sorted(node for node in nodes if find_root(node) != ground_root)
+    ground_root = _find_root(GROUND, parents)
+    floating = sorted(
+        node for node in nodes if _find_root(node, parents) != ground_root
+    )
     if floating:
         names = ", ".join(repr(node) for node in floating)
         raise CircuitError(f"Floating nodes have no path to ground: {names}.")

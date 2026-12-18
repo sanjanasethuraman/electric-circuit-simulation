@@ -14,6 +14,12 @@ class CircuitError(ValueError):
 
 @dataclass(frozen=True)
 class Component:
+    """A two-terminal resistor or ideal voltage source.
+
+    The value is resistance in ohms or voltage in volts. For a source, the
+    voltage is measured at the first node relative to the second.
+    """
+
     name: str
     kind: ComponentType
     nodes: tuple[str, str]
@@ -43,6 +49,7 @@ def parse_circuit(data: object) -> tuple[Component, ...]:
 
 
 def _parse_component(entry: object, index: int) -> Component:
+    """Validate one component, using its one-based index if its name is missing."""
     if not isinstance(entry, dict):
         raise CircuitError(f"Component {index} must be a JSON object.")
 

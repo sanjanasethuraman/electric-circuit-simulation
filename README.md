@@ -4,23 +4,6 @@ Solve a steady-state DC circuit containing resistors and ideal voltage sources.
 The Python CLI reads one JSON file and writes two CSV reports using modified
 nodal analysis.
 
-## Run the sample with Docker
-
-From the repository root, build the image and run the included voltage divider.
-
-```bash
-docker build -t circuit-sim .
-mkdir -p output
-docker run --rm \
-  --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$PWD/input,target=/input,readonly" \
-  --mount "type=bind,source=$PWD/output,target=/output" \
-  circuit-sim /input/divider.json --output-dir /output
-```
-
-The CSV files appear in `output/` on the host. The `--user` option lets the
-container write to the mounted directory with your user and group IDs.
-
 ## Circuit input
 
 Use [the voltage divider](input/divider.json) as a starting point. Each entry in
@@ -61,9 +44,26 @@ previous node report, or removes the new node report if there was no previous on
 Use separate output directories for overlapping runs. An interruption between
 the two replacements can leave reports from different runs.
 
+## Run the sample with Docker
+
+From the repository root, build the image and run the included voltage divider.
+
+```bash
+docker build -t circuit-sim .
+mkdir -p output
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/input,target=/input,readonly" \
+  --mount "type=bind,source=$PWD/output,target=/output" \
+  circuit-sim /input/divider.json --output-dir /output
+```
+
+The CSV files appear in `output/` on the host. The `--user` option lets the
+container write to the mounted directory with your user and group IDs.
+
 ## Run locally and test
 
-With Python 3.13, from the repository root on macOS or Linux:
+On macOS or Linux, run these commands from the repository root with Python 3.13.
 
 ```bash
 python3 -m venv .venv
