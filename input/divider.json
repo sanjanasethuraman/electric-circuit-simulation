@@ -1,0 +1,7 @@
+{
+  "components": [
+    {"name": "V1", "type": "voltage_source", "nodes": ["vin", "0"], "volts": 9},
+    {"name": "R1", "type": "resistor", "nodes": ["vin", "vout"], "ohms": 1000},
+    {"name": "R2", "type": "resistor", "nodes": ["vout", "0"], "ohms": 2000}
+  ]
+}

@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!requirements.txt
+!circuit_sim/
+!circuit_sim/*.py
+circuit_sim/__pycache__/
